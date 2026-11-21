@@ -22,7 +22,7 @@ Característica: Validación de solicitudes de autenticación
       """
       {"email":
       """
-    Entonces la API responde con estado 40
+    Entonces la API responde con estado 400
     Y el código de error es "BODY_INVALIDO"
     Ejemplos:
       | ruta               |

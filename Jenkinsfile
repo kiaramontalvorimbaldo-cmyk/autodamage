@@ -21,6 +21,25 @@ def projectCommand(String command) {
     }
 }
 
+def cleanGeneratedOutputs() {
+    def dirsToClean = [
+        '.next',
+        'coverage',
+        'playwright-report',
+        'junit-results',
+        'test-results',
+        'serenity-tests/target',
+        'reports/postgres',
+        'reports/android',
+        'artifacts/android'
+    ]
+    dirsToClean.each { folder ->
+        if (fileExists(folder)) {
+            dir(folder) { deleteDir() }
+        }
+    }
+}
+
 pipeline {
     agent any
     options {
@@ -60,9 +79,7 @@ pipeline {
                             error('PROJECT_DIR no contiene el proyecto Node.js. Revisa la carpeta configurada.')
                         }
                         // Solo salidas generadas: evita publicar resultados de un build anterior.
-                        ['coverage', 'playwright-report', 'junit-results', 'test-results', 'serenity-tests/target', 'reports/postgres', 'reports/android', 'artifacts/android'].each { folder ->
-                            dir(folder) { deleteDir() }
-                        }
+                        cleanGeneratedOutputs()
                         env.REPORTS_READY = 'true'
                     }
                     projectCommand('node scripts/ci/preflight.mjs')
@@ -202,6 +219,10 @@ pipeline {
                             }
                         }
                         archiveArtifacts(artifacts: 'junit-results/vitest.xml,coverage/**,serenity-tests/target/failsafe-reports/**,serenity-tests/target/site/serenity/**,serenity-tests/target/cucumber-results.json,reports/postgres/**,reports/android/**,artifacts/android/*.apk,artifacts/android/metadata.json', allowEmptyArchive: true, fingerprint: true)
+                        // Limpia salidas pesadas tras publicar y archivar para liberar espacio en el agente.
+                        catchError(buildResult: 'SUCCESS', stageResult: 'SUCCESS', catchInterruptions: false) {
+                            cleanGeneratedOutputs()
+                        }
                     }
                 }
             }

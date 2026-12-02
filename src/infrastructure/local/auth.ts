@@ -74,45 +74,68 @@ function sessionResponse(token: string, usuarioId: string, rol: Rol) {
 
 export async function loginLocal(email: string, password: string, soloAsegurado = false) {
   const correoHash = tokenHash(email.trim().toLowerCase());
-  const attempt = await localPool().query<{ intentos: number }>(
+  const { rows } = await localPool().query<{
+    intentos: number;
+    id: string | null;
+    password_hash: string | null;
+    rol: Rol | null;
+  }>(
     `
-    INSERT INTO intentos_acceso(correo_hash) VALUES($1)
-    ON CONFLICT(correo_hash) DO UPDATE SET
-      intentos=CASE WHEN intentos_acceso.ventana < now()-interval '15 minutes' THEN 1 ELSE intentos_acceso.intentos+1 END,
-      ventana=CASE WHEN intentos_acceso.ventana < now()-interval '15 minutes' THEN now() ELSE intentos_acceso.ventana END
-    RETURNING intentos`,
-    [correoHash],
+    WITH acceso AS (
+      INSERT INTO intentos_acceso(correo_hash) VALUES($1)
+      ON CONFLICT(correo_hash) DO UPDATE SET
+        intentos=CASE WHEN intentos_acceso.ventana < now()-interval '15 minutes' THEN 1 ELSE intentos_acceso.intentos+1 END,
+        ventana=CASE WHEN intentos_acceso.ventana < now()-interval '15 minutes' THEN now() ELSE intentos_acceso.ventana END
+      RETURNING intentos
+    )
+    SELECT acceso.intentos, cuenta.id, cuenta.rol, cuenta.password_hash
+    FROM acceso
+    LEFT JOIN LATERAL (
+      SELECT u.id, u.rol, c.password_hash
+      FROM usuarios u
+      JOIN credenciales c ON c.usuario_id=u.id
+      WHERE acceso.intentos <= 10 AND lower(u.email)=lower($2)
+    ) cuenta ON TRUE`,
+    [correoHash, email.trim()],
   );
-  if (attempt.rows[0].intentos > 10)
+  const account = rows[0];
+  if (!account) throw new Error('PostgreSQL no devolvió el resultado del control de acceso');
+  if (account.intentos > 10)
     throw new AppError(
       'DEMASIADOS_INTENTOS',
       429,
       'Espera 15 minutos antes de volver a intentarlo.',
     );
-  const { rows } = await localPool().query<{ id: string; password_hash: string; rol: Rol }>(
-    `
-    SELECT u.id, u.rol, c.password_hash FROM usuarios u JOIN credenciales c ON c.usuario_id=u.id WHERE lower(u.email)=lower($1)`,
-    [email.trim()],
-  );
   const encoded =
-    rows[0]?.password_hash ?? 'scrypt:00000000000000000000000000000000:' + '0'.repeat(128);
-  if (!(await passwordMatches(password, encoded)) || !rows[0])
+    account.password_hash ?? 'scrypt:00000000000000000000000000000000:' + '0'.repeat(128);
+  if (!(await passwordMatches(password, encoded)) || !account.id || !account.rol)
     throw new AppError('CREDENCIALES_INVALIDAS', 401, 'Revisa tu correo y contraseña.');
-  if (soloAsegurado && rows[0].rol !== 'ASEGURADO')
+  if (soloAsegurado && account.rol !== 'ASEGURADO')
     throw new AppError('ROL_NO_ADMITIDO', 403, 'Esta app es exclusiva del asegurado.');
   const token = randomBytes(32).toString('base64url');
-  await localPool().query(
-    "INSERT INTO sesiones(token_hash,usuario_id,expira_en) VALUES($1,$2,now()+interval '8 hours')",
-    [tokenHash(token), rows[0].id],
+  const sessionTokenHash = tokenHash(token);
+  const { rows: sessions } = await localPool().query<{ usuarioId: string; rol: Rol }>(
+    `
+    WITH creada AS (
+      INSERT INTO sesiones(token_hash,usuario_id,expira_en)
+      SELECT $1,u.id,now()+interval '8 hours'
+      FROM usuarios u
+      WHERE u.id=$2 AND u.activo
+        AND (u.rol<>'PERITO' OR EXISTS(SELECT 1 FROM peritos p WHERE p.usuario_id=u.id AND p.estado<>'INACTIVO'))
+        AND (u.rol<>'TALLER' OR EXISTS(SELECT 1 FROM talleres t WHERE t.usuario_id=u.id AND t.activo))
+        AND ($4::boolean = false OR u.rol='ASEGURADO')
+      RETURNING usuario_id
+    ), reiniciado AS (
+      DELETE FROM intentos_acceso
+      WHERE correo_hash=$3 AND EXISTS(SELECT 1 FROM creada)
+    )
+    SELECT u.id AS "usuarioId",u.rol
+    FROM creada c JOIN usuarios u ON u.id=c.usuario_id`,
+    [sessionTokenHash, account.id, correoHash, soloAsegurado],
   );
-  try {
-    const user = await localUser(token);
-    await localPool().query('DELETE FROM intentos_acceso WHERE correo_hash=$1', [correoHash]);
-    return sessionResponse(token, user.usuarioId, user.rol);
-  } catch (error) {
-    await localPool().query('DELETE FROM sesiones WHERE token_hash=$1', [tokenHash(token)]);
-    throw error;
-  }
+  if (!sessions[0])
+    throw new AppError('NO_AUTENTICADO', 401, 'La sesión venció o la cuenta está inactiva.');
+  return sessionResponse(token, sessions[0].usuarioId, sessions[0].rol);
 }
 
 export async function registerLocal(email: string, password: string, nombre: string) {

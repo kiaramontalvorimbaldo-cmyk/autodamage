@@ -218,7 +218,10 @@ pipeline {
                         }
                         if (env.POSTGRES_STARTED == 'true') {
                             catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
-                                junit(testResults: 'reports/postgres/*.xml', allowEmptyResults: false)
+                                junit(testResults: 'reports/postgres/junit.xml', allowEmptyResults: false)
+                            }
+                            catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
+                                junit(testResults: 'reports/postgres/rls-junit.xml', allowEmptyResults: true)
                             }
                         }
                         if (env.E2E_STARTED == 'true') {

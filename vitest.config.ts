@@ -13,7 +13,6 @@ export default defineConfig({
   test: {
     reporters: ['default', 'junit'],
     outputFile: { junit: 'junit-results/vitest.xml' },
-    environment: 'node',
     projects: [
       {
         extends: true,
@@ -32,6 +31,7 @@ export default defineConfig({
         test: {
           name: 'node',
           environment: 'node',
+          include: ['src/**/*.{test,spec}.{ts,tsx}', 'tests/**/*.{test,spec}.{ts,tsx}'],
           exclude: [
             'node_modules/**',
             '.next/**',
@@ -55,8 +55,6 @@ export default defineConfig({
       DAILY_AI_QUOTA_LIMIT: '200',
       AI_MAX_RPM: '10',
     },
-    include: ['src/**/*.{test,spec}.{ts,tsx}', 'tests/**/*.{test,spec}.{ts,tsx}'],
-    exclude: ['node_modules/**', '.next/**', 'tests/e2e/**'],
     coverage: {
       provider: 'v8',
       reportOnFailure: true,

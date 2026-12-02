@@ -2,6 +2,7 @@ import js from '@eslint/js';
 import nextPlugin from '@next/eslint-plugin-next';
 import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
+import globals from 'globals';
 
 const eslintConfig = tseslint.config(
   {
@@ -28,6 +29,12 @@ const eslintConfig = tseslint.config(
   { plugins: { '@next/next': nextPlugin } },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  {
+    files: ['scripts/**/*.mjs'],
+    languageOptions: {
+      globals: globals.node,
+    },
+  },
   {
     files: ['src/**/*.{ts,tsx}'],
     plugins: {

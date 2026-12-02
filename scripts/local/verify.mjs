@@ -25,9 +25,9 @@ const report = createReport(
 );
 report.begin('Preparación de la base aislada y migraciones');
 process.env.AUTODAMAGE_LOCAL_DIR = ci
-  ? '.local/ci-postgres/' + randomUUID()
+  ? process.env.AUTODAMAGE_LOCAL_DIR || '.local/ci-postgres/' + randomUUID()
   : '.local/check-' + Date.now();
-process.env.LOCAL_DATABASE_PORT = String(await freePort());
+process.env.LOCAL_DATABASE_PORT = process.env.LOCAL_DATABASE_PORT || String(await freePort());
 const { configuration, localEnvironment, command } = await import('./environment.mjs');
 const config = configuration();
 const env = {
@@ -103,6 +103,10 @@ async function request(path, status, token, data, method) {
 }
 try {
   run(['scripts/local/run.mjs', 'setup']);
+  if (ci) {
+    report.begin('Pruebas RLS contra migraciones Supabase en PostgreSQL local');
+    run(['scripts/ci/rls.mjs']);
+  }
   report.begin('Creación de cuentas y baremo de prueba');
   run(['node_modules/tsx/dist/cli.mjs', 'scripts/local/seed.ts']);
   report.begin('Notificaciones SQL: estados, taller, fecha y ausencia de duplicados');

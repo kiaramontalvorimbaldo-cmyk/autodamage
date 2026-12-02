@@ -24,6 +24,7 @@ def projectCommand(String command) {
 def cleanGeneratedOutputs() {
     def dirsToClean = [
         '.next',
+        '.next-ci',
         'coverage',
         'playwright-report',
         'junit-results',
@@ -48,9 +49,13 @@ pipeline {
         timeout(time: 45, unit: 'MINUTES')
         buildDiscarder(logRotator(numToKeepStr: '20', artifactNumToKeepStr: '10'))
     }
+    triggers {
+        cron('H 2 * * *')
+    }
     parameters {
         string(name: 'PROJECT_DIR', defaultValue: '.', description: 'Carpeta que contiene package.json. Usa . si el proyecto es la raíz del repositorio.')
         string(name: 'POSTGRES_BIN', defaultValue: '', description: 'Carpeta de initdb y pg_ctl. Vacío: PostgreSQL 18 estándar en Windows o PATH en Linux. El agente debe poder crear una base temporal.')
+        booleanParam(name: 'RUN_E2E', defaultValue: false, description: 'Ejecutar pruebas E2E públicas de Playwright. Los builds programados también las ejecutan.')
         string(name: 'ANDROID_SDK_PATH', defaultValue: '', description: 'Android SDK del agente, con Build Tools 36.0.0 y plataforma 36 o 37. Vacío: ANDROID_SDK_ROOT/ANDROID_HOME o ubicación del usuario.')
         string(name: 'SERENITY_JDK_TOOL', defaultValue: 'Java 25', description: 'Nombre del JDK configurado en Administrar Jenkins > Tools (Java 17 o superior).')
         string(name: 'SERENITY_MAVEN_TOOL', defaultValue: 'Maven 3.8.6', description: 'Nombre de Maven configurado en Administrar Jenkins > Tools.')
@@ -68,6 +73,7 @@ pipeline {
                     env.REPORTS_READY = 'false'
                     env.UNIT_STARTED = 'false'
                     env.APP_BUILD_OK = 'false'
+                    env.E2E_STARTED = 'false'
                     env.SERENITY_STARTED = 'false'
                     env.POSTGRES_STARTED = 'false'
                     env.ANDROID_STARTED = 'false'
@@ -89,6 +95,15 @@ pipeline {
         }
         stage('Instalar dependencias') {
             steps { script { projectCommand('npm ci') } }
+        }
+        stage('Auditoría de dependencias') {
+            steps {
+                script {
+                    catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE', catchInterruptions: false) {
+                        projectCommand('npm audit --omit=dev --audit-level=high')
+                    }
+                }
+            }
         }
         stage('Calidad del código') {
             steps {
@@ -124,6 +139,26 @@ pipeline {
                     catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
                         projectCommand('npm run build:ci')
                         env.APP_BUILD_OK = 'true'
+                    }
+                }
+            }
+        }
+        stage('Pruebas E2E (Playwright)') {
+            when {
+                allOf {
+                    expression { env.APP_BUILD_OK == 'true' }
+                    anyOf {
+                        expression { params.RUN_E2E }
+                        triggeredBy 'TimerTrigger'
+                    }
+                }
+            }
+            steps {
+                script {
+                    catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
+                        env.E2E_STARTED = 'true'
+                        projectCommand('npx playwright install chromium')
+                        projectCommand('npm run test:e2e:ci')
                     }
                 }
             }
@@ -183,7 +218,17 @@ pipeline {
                         }
                         if (env.POSTGRES_STARTED == 'true') {
                             catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
-                                junit(testResults: 'reports/postgres/junit.xml', allowEmptyResults: false)
+                                junit(testResults: 'reports/postgres/*.xml', allowEmptyResults: false)
+                            }
+                        }
+                        if (env.E2E_STARTED == 'true') {
+                            catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
+                                junit(testResults: 'junit-results/playwright.xml', allowEmptyResults: false)
+                            }
+                            if (fileExists('playwright-report/index.html')) {
+                                catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
+                                    publishHTML(target: [reportName: 'Playwright E2E', reportDir: 'playwright-report', reportFiles: 'index.html', includes: '**/*', keepAll: true, alwaysLinkToLastBuild: true, allowMissing: false])
+                                }
                             }
                         }
                         if (env.ANDROID_STARTED == 'true') {
@@ -218,7 +263,7 @@ pipeline {
                                 }
                             }
                         }
-                        archiveArtifacts(artifacts: 'junit-results/vitest.xml,coverage/**,serenity-tests/target/failsafe-reports/**,serenity-tests/target/site/serenity/**,serenity-tests/target/cucumber-results.json,reports/postgres/**,reports/android/**,artifacts/android/*.apk,artifacts/android/metadata.json', allowEmptyArchive: true, fingerprint: true)
+                        archiveArtifacts(artifacts: 'junit-results/vitest.xml,junit-results/playwright.xml,coverage/**,playwright-report/**,serenity-tests/target/failsafe-reports/**,serenity-tests/target/site/serenity/**,serenity-tests/target/cucumber-results.json,reports/postgres/**,reports/android/**,artifacts/android/*.apk,artifacts/android/metadata.json', allowEmptyArchive: true, fingerprint: true)
                         // Limpia salidas pesadas tras publicar y archivar para liberar espacio en el agente.
                         catchError(buildResult: 'SUCCESS', stageResult: 'SUCCESS', catchInterruptions: false) {
                             cleanGeneratedOutputs()

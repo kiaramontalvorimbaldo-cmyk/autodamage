@@ -17,7 +17,10 @@ export function configuration() {
   const config = {
     port: Number(process.env.LOCAL_DATABASE_PORT || 55442),
     user: 'autodamage_owner',
-    password: randomBytes(32).toString('base64url'),
+    password:
+      process.env.CI === 'true' && process.env.AUTODAMAGE_CI_PG_PASSWORD
+        ? process.env.AUTODAMAGE_CI_PG_PASSWORD
+        : randomBytes(32).toString('base64url'),
     database: 'autodamage',
     data: join(directory, 'postgres'),
     storage: join(directory, 'evidencias'),

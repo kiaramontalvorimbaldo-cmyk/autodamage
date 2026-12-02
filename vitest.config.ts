@@ -14,10 +14,34 @@ export default defineConfig({
     reporters: ['default', 'junit'],
     outputFile: { junit: 'junit-results/vitest.xml' },
     environment: 'node',
-    environmentMatchGlobs: [
-      ['src/components/**', 'jsdom'],
-      ['src/hooks/**', 'jsdom'],
-      ['src/lib/compressImage.test.ts', 'jsdom'],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'jsdom',
+          environment: 'jsdom',
+          include: [
+            'src/components/**/*.{test,spec}.{ts,tsx}',
+            'src/hooks/**/*.{test,spec}.{ts,tsx}',
+            'src/lib/compressImage.test.ts',
+          ],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'node',
+          environment: 'node',
+          exclude: [
+            'node_modules/**',
+            '.next/**',
+            'tests/e2e/**',
+            'src/components/**',
+            'src/hooks/**',
+            'src/lib/compressImage.test.ts',
+          ],
+        },
+      },
     ],
     setupFiles: ['./tests/setup.ts'],
     // Variables de entorno de prueba (getEnv() valida al arrancar).
@@ -40,7 +64,10 @@ export default defineConfig({
       reporter: ['text', 'json-summary', 'html'],
       include: ['src/domain/**', 'src/lib/**', 'src/application/**'],
       thresholds: {
-        global: { lines: 70, functions: 70, branches: 70, statements: 70 },
+        lines: 85,
+        functions: 85,
+        statements: 85,
+        branches: 80,
         'src/domain/**': { lines: 90, functions: 90, branches: 90, statements: 90 },
       },
     },

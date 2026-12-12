@@ -167,7 +167,7 @@ pipeline {
                         def javaHome = tool(name: params.SERENITY_JDK_TOOL, type: 'hudson.model.JDK')
                         withEnv(["JAVA_HOME=${javaHome}", "PATH+JAVA=${javaHome}\\bin"]) {
                             withCredentials([string(credentialsId: 'SONAR_TOKEN', variable: 'SONAR_TOKEN')]) {
-                                projectCommand('npx @sonar/scan -Dsonar.scanner.skipJreProvisioning=true')
+                                projectCommand('npx @sonar/scan -Dsonar.scanner.skipJreProvisioning=true -Dsonar.scanner.javaExePath=%JAVA_HOME%/bin/java.exe')
                             }
                         }
                     }

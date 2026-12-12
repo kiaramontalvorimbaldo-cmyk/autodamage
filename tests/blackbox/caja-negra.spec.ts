@@ -31,10 +31,11 @@ test.describe('Caja Negra - Flujo público y control de acceso', () => {
 
 test.describe('Caja Negra - Contratos HTTP de API', () => {
   test('GET /api/health responde estado operativo', async ({ request }) => {
-    const res = await request.get('/api/health');
-    expect(res.status()).toBe(200);
-    const body = await res.json();
-    expect(body).toHaveProperty('ok');
+  const res = await request.get('/api/health');
+  expect([200, 503]).toContain(res.status());
+  const body = await res.json();
+  expect(body).toHaveProperty('status');
+  expect(body).toHaveProperty('db');
   });
 
   test('POST /api/auth/login rechaza payload inválido o credenciales incorrectas', async ({

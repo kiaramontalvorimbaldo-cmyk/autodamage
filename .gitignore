@@ -1,0 +1,56 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.js
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/.next-design/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# local env files
+.env*.local
+.env
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# supabase local generated (optional override)
+# Playwright
+/test-results/
+/playwright-report/
+/junit-results/
+/serenity-tests/target/
+/serenity-tests/*.log
+
+.next-followup/
+.next-*/
+.local/
+node-compile-cache/
+
+# Android: datos y compilaciones locales
+android/.gradle/
+android/**/build/
+android/local.properties
+android/.idea/
+*.apk
+
+# Reportes y entregables de Jenkins
+/reports/
+/artifacts/

@@ -228,4 +228,84 @@ pipeline {
                 script {
                     catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
                         def javaHome = tool(name: params.SERENITY_JDK_TOOL, type: 'hudson.model.JDK')
-                        def mavenHome = tool(name: params.SERENITY_MAVEN_TOOL, type: 'hudson.tasks.Maven' + '\u0024' + 'MavenInstallation')
+                        def mavenHome = tool(name: params.SERENITY_MAVEN_TOOL, type: 'hudson.tasks.Maven$MavenInstallation')
+                        withEnv(["JAVA_HOME=${javaHome}", "MAVEN_HOME=${mavenHome}"]) {
+                            env.SERENITY_STARTED = 'true'
+                            projectCommand('npm run test:serenity')
+                        }
+                    }
+                }
+            }
+        }
+    }
+    post {
+        always {
+            script {
+                if (env.REPORTS_READY == 'true') {
+                    inProject {
+                        // Una publicación fallida no impide archivar los demás resultados.
+                        // Acceso directo: env[flag] requiere una firma bloqueada por Jenkins.
+                        catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
+                            if (isUnix()) { sh 'node scripts/ci/cleanup-postgres.mjs' } else { bat '@echo off\r\nnode scripts/ci/cleanup-postgres.mjs' }
+                        }
+                        if (env.POSTGRES_STARTED == 'true') {
+                            catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
+                                junit(testResults: 'reports/postgres/junit.xml', allowEmptyResults: false)
+                            }
+                            catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
+                                junit(testResults: 'reports/postgres/rls-junit.xml', allowEmptyResults: true)
+                            }
+                        }
+                        if (env.E2E_STARTED == 'true' || env.BLACKBOX_STARTED == 'true') {
+                            catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
+                                junit(testResults: 'junit-results/playwright.xml', allowEmptyResults: false)
+                            }
+                            if (fileExists('playwright-report/index.html')) {
+                                catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
+                                    publishHTML(target: [reportName: 'Playwright E2E', reportDir: 'playwright-report', reportFiles: 'index.html', includes: '**/*', keepAll: true, alwaysLinkToLastBuild: true, allowMissing: false])
+                                }
+                            }
+                        }
+                        if (env.ANDROID_STARTED == 'true') {
+                            catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
+                                junit(testResults: 'reports/android/junit.xml', allowEmptyResults: false)
+                            }
+                        }
+                        if (env.UNIT_STARTED == 'true') {
+                            catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
+                                junit(testResults: 'junit-results/vitest.xml', allowEmptyResults: false)
+                            }
+                        }
+                        if (env.SERENITY_STARTED == 'true') {
+                            catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
+                                junit(testResults: 'serenity-tests/target/failsafe-reports/TEST-*.xml', allowEmptyResults: false)
+                            }
+                        }
+                        if (fileExists('coverage/index.html')) {
+                            catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
+                                publishHTML(target: [reportName: 'Cobertura Vitest', reportDir: 'coverage', reportFiles: 'index.html', includes: '**/*', keepAll: true, alwaysLinkToLastBuild: true, allowMissing: false])
+                            }
+                        }
+                        if (fileExists('serenity-tests/target/site/serenity/index.html')) {
+                            catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
+                                publishHTML(target: [reportName: 'Serenity API Report', reportDir: 'serenity-tests/target/site/serenity', reportFiles: 'index.html', includes: '**/*', keepAll: true, alwaysLinkToLastBuild: true, allowMissing: false])
+                            }
+                        }
+                        ['postgres': 'PostgreSQL real', 'android': 'Compilación APK Android'].each { folder, title ->
+                            if (fileExists("reports/${folder}/index.html")) {
+                                catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
+                                    publishHTML(target: [reportName: title, reportDir: "reports/${folder}", reportFiles: 'index.html', includes: '**/*', keepAll: true, alwaysLinkToLastBuild: true, allowMissing: false])
+                                }
+                            }
+                        }
+                        archiveArtifacts(artifacts: 'junit-results/vitest.xml,junit-results/playwright.xml,coverage/**,playwright-report/**,serenity-tests/target/failsafe-reports/**,serenity-tests/target/site/serenity/**,serenity-tests/target/cucumber-results.json,reports/postgres/**,reports/android/**,artifacts/android/*.apk,artifacts/android/metadata.json', allowEmptyArchive: true, fingerprint: true)
+                        // Limpia salidas pesadas tras publicar y archivar para liberar espacio en el agente.
+                        catchError(buildResult: 'SUCCESS', stageResult: 'SUCCESS', catchInterruptions: false) {
+                            cleanGeneratedOutputs()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

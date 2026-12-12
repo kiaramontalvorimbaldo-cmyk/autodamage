@@ -228,4 +228,4 @@ pipeline {
                 script {
                     catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
                         def javaHome = tool(name: params.SERENITY_JDK_TOOL, type: 'hudson.model.JDK')
-                        def mavenHome = tool(name: params.SERENITY_MAVEN_TOOL, type:
+                        def mavenHome = tool(name: params.SERENITY_MAVEN_TOOL, type: 'hudson.tasks.Maven' + '\u0024' + 'MavenInstallation')

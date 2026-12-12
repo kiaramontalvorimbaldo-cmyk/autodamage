@@ -59,7 +59,7 @@ describe('aislamiento de la verificación de Jenkins', () => {
     expect(env.CI).toBe('true');
   });
   it('debería limitar las pruebas de navegador de CI a la suite sin mutaciones de usuarios o casos reales', () => {
-    expect(publicE2eFiles.length).toBe(4);
+    expect(publicE2eFiles.length).toBe(5);
     expect(publicE2eFiles).not.toContain('tests/e2e/siniestro.spec.ts');
     expect(publicE2eFiles).not.toContain('tests/e2e/vehiculos.spec.ts');
   });
